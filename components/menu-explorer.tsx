@@ -48,12 +48,12 @@ export function MenuExplorer() {
       {/* Categories */}
       <div className="sticky top-[73px] z-40 bg-background border-b border-border overflow-hidden">
         <div className="overflow-x-auto scrollbar-hide">
-          <div className="flex gap-2 px-4 py-3 w-max">
+          <div className="flex gap-2 px-4 py-3 w-max mx-auto">
             {categorias.map((cat) => (
               <button
                 key={cat.id}
                 onClick={() => setActiveCategory(cat.id)}
-                className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all shrink-0 ${
+                className={`cursor-pointer px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-all shrink-0 ${
                   activeCategory === cat.id
                     ? "bg-foreground text-background"
                     : "bg-secondary text-foreground active:bg-secondary/80"

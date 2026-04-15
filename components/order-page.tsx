@@ -1,21 +1,20 @@
 "use client"
 
-import { ArrowLeft, Clock, MapPin, Minus, Plus, ShoppingBag, X, Check, Flame, ChevronRight, Tag, FileText, CreditCard, Banknote } from "lucide-react"
+import { ArrowLeft, MapPin, Minus, Plus, ShoppingBag, Check, Flame, ChevronRight, Tag, FileText, CreditCard, Banknote } from "lucide-react"
 import Link from "next/link"
 import { useState, useEffect } from "react"
-import { sedes, categorias, productos, formatPrice, type Sede, type Producto } from "@/lib/data"
+import { useSearchParams } from "next/navigation"
+import { categorias, productos, formatPrice, type Producto } from "@/lib/data"
 import { useCartStore, type CartItemOptions, type DatosFacturacion } from "@/lib/cart-store"
-import OrderSuccess from "./order-success";
+import OrderSuccess from "./order-success"
 
-interface OrderPageProps {
-  sedeId: string
-}
+export function OrderPage() {
+  const searchParams = useSearchParams()
+  const domicilioPrecio = Number(searchParams.get("domicilio") ?? 0)
+  const zonaNombre = searchParams.get("zona") ?? ""
 
-type ViewState = "menu" | "cart" | "product-config" | "checkout" | "facturacion"
-
-export function OrderPage({ sedeId }: OrderPageProps) {
   const [activeCategory, setActiveCategory] = useState("1")
-  const [view, setView] = useState<"menu" | "cart" | "success">("menu")
+  const [view, setView] = useState<"menu" | "cart" | "product-config" | "checkout" | "facturacion" | "success">("menu")
   const [selectedProduct, setSelectedProduct] = useState<Producto | null>(null)
   const [configOptions, setConfigOptions] = useState<CartItemOptions>({})
   const [configQuantity, setConfigQuantity] = useState(1)
@@ -23,37 +22,34 @@ export function OrderPage({ sedeId }: OrderPageProps) {
   const [codigoInput, setCodigoInput] = useState("")
   const [codigoError, setCodigoError] = useState(false)
   const [codigoExito, setCodigoExito] = useState(false)
-  const [order, setOrder] = useState<any>(null);
-
-  const handleConfirmOrder = () => {
-  const orderId = Math.random().toString(16).slice(2, 10).toUpperCase();
-
-  const newOrder = {
-    id: orderId,
-    items: items,
-    total: getTotal(),
-  };
-
-  setOrder(newOrder);
-  setView("success");
-
-};
-
+  const [order, setOrder] = useState<any>(null)
 
   const {
-    items, addItem, removeItem, updateQuantity,
-    getSubtotal, getDescuento, getTotal, getTotalItems, setSede,
+    items, addItem, updateQuantity,
+    getSubtotal, getDescuento, getTotal, getTotalItems,
     aplicarDescuento, codigoDescuento, descuentoAplicado,
     requiereFactura, setRequiereFactura,
     datosFacturacion, setDatosFacturacion,
     metodoPago, setMetodoPago
   } = useCartStore()
 
-  const sede = sedes.find(s => s.id === sedeId) as Sede
+  const totalConDomicilio = getTotal() + domicilioPrecio
 
-  useEffect(() => {
-    setSede(sedeId)
-  }, [sedeId, setSede])
+  const handleConfirmOrder = () => {
+    const orderId = Math.random().toString(16).slice(2, 10).toUpperCase()
+    const newOrder = {
+      id: orderId,
+      items: items.map(item => ({
+        name: item.producto.nombre,
+        price: item.producto.precio,
+        quantity: item.cantidad,
+        extras: item.opciones
+      })),
+      total: totalConDomicilio,
+    }
+    setOrder(newOrder)
+    setView("success")
+  }
 
   const filteredProducts = activeCategory === "1"
     ? productos.filter(p => p.popular)
@@ -93,11 +89,8 @@ export function OrderPage({ sedeId }: OrderPageProps) {
     setCodigoExito(false)
     if (codigoInput.trim()) {
       const exito = aplicarDescuento(codigoInput.trim())
-      if (exito) {
-        setCodigoExito(true)
-      } else {
-        setCodigoError(true)
-      }
+      if (exito) setCodigoExito(true)
+      else setCodigoError(true)
     }
   }
 
@@ -123,10 +116,8 @@ export function OrderPage({ sedeId }: OrderPageProps) {
 
   const validateField = (field: string, value: string): string => {
     switch (field) {
-      case "nombreRazonSocial":
-        return value.trim() ? "" : "Este campo es obligatorio"
-      case "identificacion":
-        return value.trim() ? "" : "Este campo es obligatorio"
+      case "nombreRazonSocial": return value.trim() ? "" : "Este campo es obligatorio"
+      case "identificacion": return value.trim() ? "" : "Este campo es obligatorio"
       case "telefono":
         if (!value.trim()) return "Este campo es obligatorio"
         if (!/^\d{7,10}$/.test(value.replace(/\s/g, ""))) return "Ingresa un telefono valido (7-10 digitos)"
@@ -135,12 +126,9 @@ export function OrderPage({ sedeId }: OrderPageProps) {
         if (!value.trim()) return "Este campo es obligatorio"
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return "Ingresa un correo valido"
         return ""
-      case "direccion":
-        return value.trim() ? "" : "Este campo es obligatorio"
-      case "ciudad":
-        return value.trim() ? "" : "Este campo es obligatorio"
-      default:
-        return ""
+      case "direccion": return value.trim() ? "" : "Este campo es obligatorio"
+      case "ciudad": return value.trim() ? "" : "Este campo es obligatorio"
+      default: return ""
     }
   }
 
@@ -161,16 +149,13 @@ export function OrderPage({ sedeId }: OrderPageProps) {
     const fields = ["nombreRazonSocial", "identificacion", "telefono", "email", "direccion", "ciudad"]
     const newErrors: Record<string, string> = {}
     const newTouched: Record<string, boolean> = {}
-
     fields.forEach(field => {
       newTouched[field] = true
       const value = formFactura[field as keyof DatosFacturacion] || ""
       newErrors[field] = validateField(field, value)
     })
-
     setFormErrors(newErrors)
     setFormTouched(newTouched)
-
     return !Object.values(newErrors).some(error => error !== "")
   }
 
@@ -189,23 +174,17 @@ export function OrderPage({ sedeId }: OrderPageProps) {
     }
   }
 
-  const isProductWithOptions = (categoriaId: string) => {
-    return categoriaId === "2" // Hamburguesas necesitan termino de carne
+  const isProductWithOptions = (categoriaId: string) => categoriaId === "2"
+
+  // ── SUCCESS ──────────────────────────────────────────────
+  if (view === "success" && order) {
+    return <OrderSuccess order={order} formatPrice={formatPrice} />
   }
 
-  if (!sede) {
-    return (
-      <div className="min-h-dvh bg-background flex items-center justify-center p-4">
-        <p className="text-muted-foreground">Sede no encontrada</p>
-      </div>
-    )
-  }
-
-  // Product Configuration View
+  // ── PRODUCT CONFIG ────────────────────────────────────────
   if (view === "product-config" && selectedProduct) {
     return (
       <div className="min-h-dvh bg-background flex flex-col">
-        {/* Header */}
         <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
           <div className="flex items-center gap-4 px-4 py-4 max-w-2xl mx-auto">
             <button
@@ -219,25 +198,16 @@ export function OrderPage({ sedeId }: OrderPageProps) {
         </header>
 
         <main className="flex-1 overflow-y-auto pb-36">
-          {/* Product Image */}
           <div className="aspect-video w-full max-w-2xl mx-auto">
-            <img
-              src={selectedProduct.imagen}
-              alt={selectedProduct.nombre}
-              className="w-full h-full object-cover"
-            />
+            <img src={selectedProduct.imagen} alt={selectedProduct.nombre} className="w-full h-full object-cover" />
           </div>
-
-          {/* Product Info */}
           <div className="px-4 py-5 max-w-2xl mx-auto">
             <h2 className="text-2xl font-bold">{selectedProduct.nombre}</h2>
             <p className="text-muted-foreground mt-2">{selectedProduct.descripcion}</p>
             <p className="text-2xl font-bold mt-4 text-accent">{formatPrice(selectedProduct.precio)}</p>
           </div>
 
-          {/* Options */}
           <div className="px-4 max-w-2xl mx-auto space-y-6">
-            {/* Termino de Carne - Solo para hamburguesas */}
             {isProductWithOptions(selectedProduct.categoriaId) && (
               <div className="bg-card rounded-2xl border border-border p-4">
                 <h3 className="font-semibold mb-1">Termino de la carne</h3>
@@ -247,19 +217,11 @@ export function OrderPage({ sedeId }: OrderPageProps) {
                     <button
                       key={termino}
                       onClick={() => setConfigOptions({ ...configOptions, terminoCarne: termino })}
-                      className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${configOptions.terminoCarne === termino
-                        ? "border-foreground bg-foreground/5"
-                        : "border-border hover:border-muted-foreground/50"
-                        }`}
+                      className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${configOptions.terminoCarne === termino ? "border-foreground bg-foreground/5" : "border-border hover:border-muted-foreground/50"}`}
                     >
                       <span className="font-medium">{termino}</span>
-                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${configOptions.terminoCarne === termino
-                        ? "border-foreground bg-foreground"
-                        : "border-muted-foreground"
-                        }`}>
-                        {configOptions.terminoCarne === termino && (
-                          <Check className="w-3 h-3 text-background" />
-                        )}
+                      <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${configOptions.terminoCarne === termino ? "border-foreground bg-foreground" : "border-muted-foreground"}`}>
+                        {configOptions.terminoCarne === termino && <Check className="w-3 h-3 text-background" />}
                       </div>
                     </button>
                   ))}
@@ -267,7 +229,6 @@ export function OrderPage({ sedeId }: OrderPageProps) {
               </div>
             )}
 
-            {/* Observaciones */}
             <div className="bg-card rounded-2xl border border-border p-4">
               <h3 className="font-semibold mb-1">Observaciones</h3>
               <p className="text-sm text-muted-foreground mb-3">Instrucciones especiales (opcional)</p>
@@ -279,21 +240,14 @@ export function OrderPage({ sedeId }: OrderPageProps) {
               />
             </div>
 
-            {/* Cantidad */}
             <div className="bg-card rounded-2xl border border-border p-4">
               <h3 className="font-semibold mb-4">Cantidad</h3>
               <div className="flex items-center justify-center gap-6">
-                <button
-                  onClick={() => setConfigQuantity(Math.max(1, configQuantity - 1))}
-                  className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform"
-                >
+                <button onClick={() => setConfigQuantity(Math.max(1, configQuantity - 1))} className="w-12 h-12 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform">
                   <Minus className="w-5 h-5" />
                 </button>
                 <span className="text-3xl font-bold w-12 text-center">{configQuantity}</span>
-                <button
-                  onClick={() => setConfigQuantity(configQuantity + 1)}
-                  className="w-12 h-12 rounded-full bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform"
-                >
+                <button onClick={() => setConfigQuantity(configQuantity + 1)} className="w-12 h-12 rounded-full bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform">
                   <Plus className="w-5 h-5" />
                 </button>
               </div>
@@ -301,7 +255,6 @@ export function OrderPage({ sedeId }: OrderPageProps) {
           </div>
         </main>
 
-        {/* Fixed Add Button */}
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border">
           <div className="max-w-2xl mx-auto p-4 pb-6">
             <button
@@ -318,16 +271,13 @@ export function OrderPage({ sedeId }: OrderPageProps) {
     )
   }
 
-  // Facturacion Form View
+  // ── FACTURACION ───────────────────────────────────────────
   if (view === "facturacion") {
     return (
       <div className="min-h-dvh bg-background flex flex-col">
         <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
           <div className="flex items-center gap-4 px-4 py-4 max-w-2xl mx-auto">
-            <button
-              onClick={() => setView("checkout")}
-              className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform"
-            >
+            <button onClick={() => setView("checkout")} className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 className="text-lg font-bold">Datos de Facturacion</h1>
@@ -336,128 +286,42 @@ export function OrderPage({ sedeId }: OrderPageProps) {
 
         <main className="flex-1 overflow-y-auto px-4 py-5 pb-36 max-w-2xl mx-auto w-full">
           <div className="space-y-4">
-            {/* Tipo Documento */}
             <div>
               <label className="block text-sm font-medium mb-2">Tipo de documento</label>
               <div className="flex gap-2">
                 {(["CC", "NIT", "CE"] as const).map((tipo) => (
-                  <button
-                    key={tipo}
-                    onClick={() => handleFieldChange("tipoDocumento", tipo)}
-                    className={`flex-1 py-3 rounded-xl font-medium transition-all active:scale-95 ${formFactura.tipoDocumento === tipo
-                      ? "bg-foreground text-background"
-                      : "bg-secondary text-foreground"
-                      }`}
-                  >
+                  <button key={tipo} onClick={() => handleFieldChange("tipoDocumento", tipo)}
+                    className={`flex-1 py-3 rounded-xl font-medium transition-all active:scale-95 ${formFactura.tipoDocumento === tipo ? "bg-foreground text-background" : "bg-secondary text-foreground"}`}>
                     {tipo}
                   </button>
                 ))}
               </div>
             </div>
 
-            {/* Nombre */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Nombre o razon social <span className="text-destructive">*</span></label>
-              <input
-                type="text"
-                value={formFactura.nombreRazonSocial}
-                onChange={(e) => handleFieldChange("nombreRazonSocial", e.target.value)}
-                onBlur={() => handleFieldBlur("nombreRazonSocial")}
-                placeholder="Nombre completo o empresa"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.nombreRazonSocial && formTouched.nombreRazonSocial ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.nombreRazonSocial && formTouched.nombreRazonSocial && (
-                <p className="text-sm text-destructive mt-1">{formErrors.nombreRazonSocial}</p>
-              )}
-            </div>
+            {[
+              { field: "nombreRazonSocial", label: "Nombre o razon social", placeholder: "Nombre completo o empresa", type: "text" },
+              { field: "identificacion", label: "Identificacion", placeholder: "Ej: 900123456-7", type: "text" },
+              { field: "telefono", label: "Telefono", placeholder: "3001234567", type: "tel" },
+              { field: "email", label: "Correo electronico", placeholder: "correo@empresa.com", type: "email" },
+              { field: "direccion", label: "Direccion", placeholder: "Calle 10 # 20-30", type: "text" },
+              { field: "ciudad", label: "Ciudad", placeholder: "Ej: Villavicencio", type: "text" },
+            ].map(({ field, label, placeholder, type }) => (
+              <div key={field}>
+                <label className="block text-sm font-medium mb-2">{label} <span className="text-destructive">*</span></label>
+                <input
+                  type={type}
+                  value={formFactura[field as keyof DatosFacturacion] || ""}
+                  onChange={(e) => handleFieldChange(field as keyof DatosFacturacion, type === "tel" ? e.target.value.replace(/\D/g, "") : e.target.value)}
+                  onBlur={() => handleFieldBlur(field)}
+                  placeholder={placeholder}
+                  className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors[field] && formTouched[field] ? "border-destructive" : "border-border"}`}
+                />
+                {formErrors[field] && formTouched[field] && (
+                  <p className="text-sm text-destructive mt-1">{formErrors[field]}</p>
+                )}
+              </div>
+            ))}
 
-            {/* Identificacion */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Identificacion <span className="text-destructive">*</span></label>
-              <input
-                type="text"
-                value={formFactura.identificacion}
-                onChange={(e) => handleFieldChange("identificacion", e.target.value)}
-                onBlur={() => handleFieldBlur("identificacion")}
-                placeholder="Ej: 900123456-7"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.identificacion && formTouched.identificacion ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.identificacion && formTouched.identificacion && (
-                <p className="text-sm text-destructive mt-1">{formErrors.identificacion}</p>
-              )}
-            </div>
-
-            {/* Telefono */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Telefono <span className="text-destructive">*</span></label>
-              <input
-                type="tel"
-                value={formFactura.telefono}
-                onChange={(e) => handleFieldChange("telefono", e.target.value.replace(/\D/g, ""))}
-                onBlur={() => handleFieldBlur("telefono")}
-                placeholder="3001234567"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.telefono && formTouched.telefono ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.telefono && formTouched.telefono && (
-                <p className="text-sm text-destructive mt-1">{formErrors.telefono}</p>
-              )}
-            </div>
-
-            {/* Email */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Correo electronico <span className="text-destructive">*</span></label>
-              <input
-                type="email"
-                value={formFactura.email}
-                onChange={(e) => handleFieldChange("email", e.target.value)}
-                onBlur={() => handleFieldBlur("email")}
-                placeholder="correo@empresa.com"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.email && formTouched.email ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.email && formTouched.email && (
-                <p className="text-sm text-destructive mt-1">{formErrors.email}</p>
-              )}
-            </div>
-
-            {/* Direccion */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Direccion <span className="text-destructive">*</span></label>
-              <input
-                type="text"
-                value={formFactura.direccion}
-                onChange={(e) => handleFieldChange("direccion", e.target.value)}
-                onBlur={() => handleFieldBlur("direccion")}
-                placeholder="Calle 10 # 20-30"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.direccion && formTouched.direccion ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.direccion && formTouched.direccion && (
-                <p className="text-sm text-destructive mt-1">{formErrors.direccion}</p>
-              )}
-            </div>
-
-            {/* Ciudad */}
-            <div>
-              <label className="block text-sm font-medium mb-2">Ciudad <span className="text-destructive">*</span></label>
-              <input
-                type="text"
-                value={formFactura.ciudad}
-                onChange={(e) => handleFieldChange("ciudad", e.target.value)}
-                onBlur={() => handleFieldBlur("ciudad")}
-                placeholder="Ej: Bogota"
-                className={`w-full px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 ${formErrors.ciudad && formTouched.ciudad ? "border-destructive" : "border-border"
-                  }`}
-              />
-              {formErrors.ciudad && formTouched.ciudad && (
-                <p className="text-sm text-destructive mt-1">{formErrors.ciudad}</p>
-              )}
-            </div>
-
-            {/* Direccion Adicional */}
             <div>
               <label className="block text-sm font-medium mb-2">Direccion adicional (opcional)</label>
               <input
@@ -471,7 +335,6 @@ export function OrderPage({ sedeId }: OrderPageProps) {
           </div>
         </main>
 
-        {/* Save Button */}
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border">
           <div className="max-w-2xl mx-auto p-4 pb-6">
             <button
@@ -487,16 +350,13 @@ export function OrderPage({ sedeId }: OrderPageProps) {
     )
   }
 
-  // Checkout View
+  // ── CHECKOUT ──────────────────────────────────────────────
   if (view === "checkout") {
     return (
       <div className="min-h-dvh bg-background flex flex-col">
         <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
           <div className="flex items-center gap-4 px-4 py-4 max-w-2xl mx-auto">
-            <button
-              onClick={() => setView("cart")}
-              className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform"
-            >
+            <button onClick={() => setView("cart")} className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 className="text-lg font-bold">Confirmar Pedido</h1>
@@ -505,7 +365,8 @@ export function OrderPage({ sedeId }: OrderPageProps) {
 
         <main className="flex-1 overflow-y-auto pb-36">
           <div className="px-4 py-5 max-w-2xl mx-auto space-y-5">
-            {/* Resumen del pedido */}
+
+            {/* Resumen */}
             <div className="bg-card rounded-2xl border border-border overflow-hidden">
               <div className="p-4 border-b border-border">
                 <h3 className="font-semibold flex items-center gap-2">
@@ -519,9 +380,7 @@ export function OrderPage({ sedeId }: OrderPageProps) {
                     <div className="flex justify-between items-start gap-3">
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm truncate">{item.producto.nombre}</p>
-                        {item.opciones?.terminoCarne && (
-                          <p className="text-xs text-muted-foreground">Termino: {item.opciones.terminoCarne}</p>
-                        )}
+                        {item.opciones?.terminoCarne && <p className="text-xs text-muted-foreground">Termino: {item.opciones.terminoCarne}</p>}
                         <p className="text-xs text-muted-foreground">Cantidad: {item.cantidad}</p>
                       </div>
                       <p className="font-semibold text-sm shrink-0">{formatPrice(item.producto.precio * item.cantidad)}</p>
@@ -531,7 +390,7 @@ export function OrderPage({ sedeId }: OrderPageProps) {
               </div>
             </div>
 
-            {/* Codigo de descuento */}
+            {/* Codigo descuento */}
             <div className="bg-card rounded-2xl border border-border overflow-hidden">
               <div className="p-4 border-b border-border">
                 <h3 className="font-semibold flex items-center gap-2">
@@ -556,25 +415,19 @@ export function OrderPage({ sedeId }: OrderPageProps) {
                         value={codigoInput}
                         onChange={(e) => { setCodigoInput(e.target.value); setCodigoError(false) }}
                         placeholder="CODIGO"
-                        className={`flex-1 min-w-0 px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 uppercase text-sm ${codigoError ? "border-destructive" : "border-border"
-                          }`}
+                        className={`flex-1 min-w-0 px-4 py-3 rounded-xl border bg-background focus:outline-none focus:ring-2 focus:ring-foreground/20 uppercase text-sm ${codigoError ? "border-destructive" : "border-border"}`}
                       />
-                      <button
-                        onClick={handleAplicarCodigo}
-                        className="px-4 py-3 bg-secondary text-foreground rounded-xl font-medium text-sm active:scale-95 transition-transform shrink-0"
-                      >
+                      <button onClick={handleAplicarCodigo} className="px-4 py-3 bg-secondary text-foreground rounded-xl font-medium text-sm active:scale-95 transition-transform shrink-0">
                         Aplicar
                       </button>
                     </div>
-                    {codigoError && (
-                      <p className="text-sm text-destructive">Codigo invalido</p>
-                    )}
+                    {codigoError && <p className="text-sm text-destructive">Codigo invalido</p>}
                   </div>
                 )}
               </div>
             </div>
 
-            {/* Factura Electronica */}
+            {/* Factura */}
             <div className="bg-card rounded-2xl border border-border p-4">
               <h3 className="font-semibold mb-3 flex items-center gap-2">
                 <FileText className="w-5 h-5" />
@@ -583,42 +436,31 @@ export function OrderPage({ sedeId }: OrderPageProps) {
               <div className="space-y-2">
                 <button
                   onClick={() => { setRequiereFactura(false); setDatosFacturacion(null as any) }}
-                  className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${!requiereFactura
-                    ? "border-foreground bg-foreground/5"
-                    : "border-border"
-                    }`}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${!requiereFactura ? "border-foreground bg-foreground/5" : "border-border"}`}
                 >
                   <div className="text-left">
                     <p className="font-medium">Sin factura</p>
                     <p className="text-sm text-muted-foreground">Continuar sin factura electronica</p>
                   </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${!requiereFactura ? "border-foreground bg-foreground" : "border-muted-foreground"
-                    }`}>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${!requiereFactura ? "border-foreground bg-foreground" : "border-muted-foreground"}`}>
                     {!requiereFactura && <Check className="w-3 h-3 text-background" />}
                   </div>
                 </button>
                 <button
                   onClick={() => { setRequiereFactura(true); if (!datosFacturacion) setView("facturacion") }}
-                  className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${requiereFactura
-                    ? "border-foreground bg-foreground/5"
-                    : "border-border"
-                    }`}
+                  className={`w-full flex items-center justify-between p-4 rounded-xl border-2 transition-all active:scale-[0.98] ${requiereFactura ? "border-foreground bg-foreground/5" : "border-border"}`}
                 >
                   <div className="text-left">
                     <p className="font-medium">Con factura electronica</p>
                     <p className="text-sm text-muted-foreground">Requiero facturar a nombre de persona o empresa</p>
                   </div>
-                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${requiereFactura ? "border-foreground bg-foreground" : "border-muted-foreground"
-                    }`}>
+                  <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${requiereFactura ? "border-foreground bg-foreground" : "border-muted-foreground"}`}>
                     {requiereFactura && <Check className="w-3 h-3 text-background" />}
                   </div>
                 </button>
               </div>
               {requiereFactura && datosFacturacion && (
-                <button
-                  onClick={() => setView("facturacion")}
-                  className="mt-3 w-full flex items-center justify-between p-3 bg-secondary rounded-xl"
-                >
+                <button onClick={() => setView("facturacion")} className="mt-3 w-full flex items-center justify-between p-3 bg-secondary rounded-xl">
                   <div className="text-left">
                     <p className="text-sm font-medium">{datosFacturacion.nombreRazonSocial}</p>
                     <p className="text-xs text-muted-foreground">{datosFacturacion.tipoDocumento}: {datosFacturacion.identificacion}</p>
@@ -634,20 +476,14 @@ export function OrderPage({ sedeId }: OrderPageProps) {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   onClick={() => setMetodoPago("efectivo")}
-                  className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all active:scale-95 ${metodoPago === "efectivo"
-                    ? "border-foreground bg-foreground/5"
-                    : "border-border"
-                    }`}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all active:scale-95 ${metodoPago === "efectivo" ? "border-foreground bg-foreground/5" : "border-border"}`}
                 >
                   <Banknote className="w-6 h-6" />
                   <span className="font-medium">Efectivo</span>
                 </button>
                 <button
                   onClick={() => setMetodoPago("datafono")}
-                  className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all active:scale-95 ${metodoPago === "datafono"
-                    ? "border-foreground bg-foreground/5"
-                    : "border-border"
-                    }`}
+                  className={`flex flex-col items-center gap-2 p-4 rounded-xl border-2 transition-all active:scale-95 ${metodoPago === "datafono" ? "border-foreground bg-foreground/5" : "border-border"}`}
                 >
                   <CreditCard className="w-6 h-6" />
                   <span className="font-medium">Datafono</span>
@@ -662,6 +498,10 @@ export function OrderPage({ sedeId }: OrderPageProps) {
                   <span>Subtotal</span>
                   <span>{formatPrice(getSubtotal())}</span>
                 </div>
+                <div className="flex justify-between text-background/70">
+                  <span>Domicilio {zonaNombre ? `(${zonaNombre})` : ""}</span>
+                  <span>{formatPrice(domicilioPrecio)}</span>
+                </div>
                 {descuentoAplicado > 0 && (
                   <div className="flex justify-between text-success">
                     <span>Descuento ({(descuentoAplicado * 100).toFixed(0)}%)</span>
@@ -670,46 +510,37 @@ export function OrderPage({ sedeId }: OrderPageProps) {
                 )}
                 <div className="flex justify-between text-xl font-bold pt-2 border-t border-background/20">
                   <span>Total</span>
-                  <span>{formatPrice(getTotal())}</span>
+                  <span>{formatPrice(totalConDomicilio)}</span>
                 </div>
               </div>
             </div>
+
           </div>
         </main>
 
-        {/* Confirm Button */}
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border">
           <div className="max-w-2xl mx-auto p-4 pb-6">
             <button
-  onClick={handleConfirmOrder}
-  disabled={!metodoPago || (requiereFactura && !datosFacturacion)}
-  className="w-full flex flex-col items-center justify-center gap-1 bg-foreground text-background px-6 py-4 rounded-2xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
->
-  <span className="text-lg">Confirmar pedido</span>
-  <span className="text-2xl font-bold">{formatPrice(getTotal())}</span>
-</button>
-
+              onClick={handleConfirmOrder}
+              disabled={!metodoPago || (requiereFactura && !datosFacturacion)}
+              className="w-full flex flex-col items-center justify-center gap-1 bg-foreground text-background px-6 py-4 rounded-2xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed active:scale-[0.98] transition-all"
+            >
+              <span className="text-lg">Confirmar pedido</span>
+              <span className="text-2xl font-bold">{formatPrice(totalConDomicilio)}</span>
+            </button>
           </div>
         </div>
       </div>
     )
   }
 
-  // Success View
-if (view === "success" && order) {
-  return <OrderSuccess order={order} formatPrice={formatPrice} />;
-}
-
-  // Cart View
+  // ── CART ──────────────────────────────────────────────────
   if (view === "cart") {
     return (
       <div className="min-h-dvh bg-background flex flex-col">
         <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
           <div className="flex items-center gap-4 px-4 py-4 max-w-2xl mx-auto">
-            <button
-              onClick={() => setView("menu")}
-              className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform"
-            >
+            <button onClick={() => setView("menu")} className="w-10 h-10 rounded-full bg-secondary flex items-center justify-center active:scale-95 transition-transform">
               <ArrowLeft className="w-5 h-5" />
             </button>
             <h1 className="text-lg font-bold">Tu Pedido</h1>
@@ -729,36 +560,22 @@ if (view === "success" && order) {
                   <div key={`${item.producto.id}-${idx}`} className="bg-card rounded-2xl border border-border overflow-hidden">
                     <div className="flex gap-3 p-3">
                       <div className="w-16 h-16 rounded-xl overflow-hidden shrink-0">
-                        <img
-                          src={item.producto.imagen}
-                          alt={item.producto.nombre}
-                          className="w-full h-full object-cover"
-                        />
+                        <img src={item.producto.imagen} alt={item.producto.nombre} className="w-full h-full object-cover" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <h4 className="font-semibold text-sm truncate">{item.producto.nombre}</h4>
-                        {item.opciones?.terminoCarne && (
-                          <p className="text-xs text-muted-foreground">Termino: {item.opciones.terminoCarne}</p>
-                        )}
-                        {item.opciones?.observaciones && (
-                          <p className="text-xs text-muted-foreground truncate">{item.opciones.observaciones}</p>
-                        )}
+                        {item.opciones?.terminoCarne && <p className="text-xs text-muted-foreground">Termino: {item.opciones.terminoCarne}</p>}
+                        {item.opciones?.observaciones && <p className="text-xs text-muted-foreground truncate">{item.opciones.observaciones}</p>}
                         <p className="font-bold text-base mt-1">{formatPrice(item.producto.precio * item.cantidad)}</p>
                       </div>
                     </div>
                     <div className="px-3 pb-3">
                       <div className="flex items-center justify-between bg-secondary rounded-xl p-1">
-                        <button
-                          onClick={() => updateQuantity(item.producto.id, item.cantidad - 1)}
-                          className="w-10 h-10 rounded-lg bg-background flex items-center justify-center active:scale-95 transition-transform"
-                        >
+                        <button onClick={() => updateQuantity(item.producto.id, item.cantidad - 1)} className="w-10 h-10 rounded-lg bg-background flex items-center justify-center active:scale-95 transition-transform">
                           <Minus className="w-4 h-4" />
                         </button>
                         <span className="text-lg font-bold">{item.cantidad}</span>
-                        <button
-                          onClick={() => updateQuantity(item.producto.id, item.cantidad + 1)}
-                          className="w-10 h-10 rounded-lg bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform"
-                        >
+                        <button onClick={() => updateQuantity(item.producto.id, item.cantidad + 1)} className="w-10 h-10 rounded-lg bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform">
                           <Plus className="w-4 h-4" />
                         </button>
                       </div>
@@ -775,7 +592,7 @@ if (view === "success" && order) {
             <div className="max-w-2xl mx-auto p-4 pb-6 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Total</span>
-                <span className="text-2xl font-bold">{formatPrice(getTotal())}</span>
+                <span className="text-2xl font-bold">{formatPrice(totalConDomicilio)}</span>
               </div>
               <button
                 onClick={() => setView("checkout")}
@@ -790,10 +607,9 @@ if (view === "success" && order) {
     )
   }
 
-  // Menu View (Default)
+  // ── MENU (default) ────────────────────────────────────────
   return (
     <div className="min-h-dvh bg-background pb-28">
-      {/* Header */}
       <header className="sticky top-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
         <div className="flex items-center gap-4 px-4 py-4 max-w-2xl mx-auto">
           <Link
@@ -803,39 +619,16 @@ if (view === "success" && order) {
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold truncate">{sede.nombre}</h1>
-            <div className="flex items-center gap-3 text-sm">
-              <span className={`flex items-center gap-1 ${sede.abierto ? "text-success" : "text-muted-foreground"}`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${sede.abierto ? "bg-success" : "bg-muted-foreground"}`} />
-                {sede.abierto ? "Abierto" : "Cerrado"}
-              </span>
-              <span className="text-muted-foreground flex items-center gap-1">
-                <Clock className="w-3.5 h-3.5" />
-                {sede.tiempoEstimado}
-              </span>
-            </div>
+            <h1 className="text-lg font-bold">Danva Food</h1>
+            {zonaNombre && (
+              <p className="text-sm text-muted-foreground flex items-center gap-1">
+                <MapPin className="w-3.5 h-3.5 shrink-0" />
+                {zonaNombre}
+              </p>
+            )}
           </div>
         </div>
       </header>
-
-      {/* Sede Info Card */}
-      <div className="px-4 py-4 max-w-2xl mx-auto">
-        <div className="relative h-32 rounded-2xl overflow-hidden">
-          <img
-            src={sede.imagen}
-            alt={sede.nombre}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-foreground/50 flex items-end p-4">
-            <div className="text-background">
-              <p className="flex items-center gap-1.5 text-sm">
-                <MapPin className="w-4 h-4" />
-                {sede.ubicacion}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* Categories */}
       <div className="sticky top-[73px] z-40 bg-background border-b border-border overflow-hidden">
@@ -846,10 +639,7 @@ if (view === "success" && order) {
                 <button
                   key={cat.id}
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`px-4 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition-all flex items-center gap-2 active:scale-95 shrink-0 ${activeCategory === cat.id
-                    ? "bg-foreground text-background"
-                    : "bg-secondary text-foreground"
-                    }`}
+                  className={`px-4 py-2.5 rounded-full text-sm font-medium whitespace-nowrap transition-all flex items-center gap-2 active:scale-95 shrink-0 ${activeCategory === cat.id ? "bg-foreground text-background" : "bg-secondary text-foreground"}`}
                 >
                   {cat.id === "1" && <Flame className="w-4 h-4" />}
                   {cat.nombre}
@@ -860,7 +650,7 @@ if (view === "success" && order) {
         </div>
       </div>
 
-      {/* Products List */}
+      {/* Products */}
       <main className="px-4 py-4 max-w-2xl mx-auto">
         <div className="space-y-3">
           {filteredProducts.map((producto) => {
@@ -869,86 +659,45 @@ if (view === "success" && order) {
             const hasOptions = isProductWithOptions(producto.categoriaId)
 
             return (
-              <div
-                key={producto.id}
-                className="bg-card rounded-2xl border border-border overflow-hidden"
-              >
+              <div key={producto.id} className="bg-card rounded-2xl border border-border overflow-hidden">
                 <div className="flex gap-3 p-3">
-                  {/* Image - Clickable */}
-                  <button
-                    onClick={() => handleProductClick(producto)}
-                    className="w-20 h-20 rounded-xl overflow-hidden shrink-0 relative active:scale-95 transition-transform"
-                  >
-                    <img
-                      src={producto.imagen}
-                      alt={producto.nombre}
-                      className="w-full h-full object-cover"
-                    />
+                  <button onClick={() => handleProductClick(producto)} className="w-20 h-20 rounded-xl overflow-hidden shrink-0 relative active:scale-95 transition-transform">
+                    <img src={producto.imagen} alt={producto.nombre} className="w-full h-full object-cover" />
                     {producto.popular && (
-                      <div className="absolute top-1 left-1 px-1.5 py-0.5 bg-accent text-accent-foreground rounded text-[10px] font-semibold">
-                        Top
-                      </div>
+                      <div className="absolute top-1 left-1 px-1.5 py-0.5 bg-accent text-accent-foreground rounded text-[10px] font-semibold">Top</div>
                     )}
                   </button>
-
-                  {/* Content */}
                   <div className="flex-1 min-w-0 flex flex-col">
-                    <button
-                      onClick={() => handleProductClick(producto)}
-                      className="text-left"
-                    >
+                    <button onClick={() => handleProductClick(producto)} className="text-left">
                       <h3 className="font-semibold text-sm leading-tight truncate">{producto.nombre}</h3>
-                      <p className="text-muted-foreground text-xs mt-0.5 line-clamp-2 leading-relaxed">
-                        {producto.descripcion}
-                      </p>
+                      <p className="text-muted-foreground text-xs mt-0.5 line-clamp-2 leading-relaxed">{producto.descripcion}</p>
                     </button>
                     <p className="font-bold text-base mt-auto pt-1">{formatPrice(producto.precio)}</p>
                   </div>
                 </div>
 
-                {/* Action Row - Full Width */}
                 <div className="px-3 pb-3">
                   {hasOptions ? (
                     <button
                       onClick={() => handleProductClick(producto)}
                       className="w-full py-2.5 rounded-xl font-semibold text-sm bg-foreground text-background active:scale-[0.98] transition-all flex items-center justify-center gap-1"
                     >
-                      Personalizar
-                      <ChevronRight className="w-4 h-4" />
+                      Personalizar <ChevronRight className="w-4 h-4" />
                     </button>
                   ) : quantity === 0 ? (
                     <button
                       onClick={() => handleQuickAdd(producto)}
-                      className={`w-full py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isAdded
-                        ? "bg-success text-success-foreground"
-                        : "bg-foreground text-background"
-                        }`}
+                      className={`w-full py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-[0.98] flex items-center justify-center gap-2 ${isAdded ? "bg-success text-success-foreground" : "bg-foreground text-background"}`}
                     >
-                      {isAdded ? (
-                        <>
-                          <Check className="w-4 h-4" />
-                          Agregado
-                        </>
-                      ) : (
-                        <>
-                          <Plus className="w-4 h-4" />
-                          Agregar
-                        </>
-                      )}
+                      {isAdded ? <><Check className="w-4 h-4" />Agregado</> : <><Plus className="w-4 h-4" />Agregar</>}
                     </button>
                   ) : (
                     <div className="flex items-center justify-between bg-secondary rounded-xl p-1">
-                      <button
-                        onClick={() => updateQuantity(producto.id, quantity - 1)}
-                        className="w-10 h-10 rounded-lg bg-background flex items-center justify-center active:scale-95 transition-transform"
-                      >
+                      <button onClick={() => updateQuantity(producto.id, quantity - 1)} className="w-10 h-10 rounded-lg bg-background flex items-center justify-center active:scale-95 transition-transform">
                         <Minus className="w-4 h-4" />
                       </button>
                       <span className="text-lg font-bold">{quantity}</span>
-                      <button
-                        onClick={() => handleQuickAdd(producto)}
-                        className="w-10 h-10 rounded-lg bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform"
-                      >
+                      <button onClick={() => handleQuickAdd(producto)} className="w-10 h-10 rounded-lg bg-foreground text-background flex items-center justify-center active:scale-95 transition-transform">
                         <Plus className="w-4 h-4" />
                       </button>
                     </div>
@@ -966,7 +715,7 @@ if (view === "success" && order) {
         )}
       </main>
 
-      {/* Fixed Cart Bar */}
+      {/* Cart bar */}
       {getTotalItems() > 0 && (
         <div className="fixed bottom-0 left-0 right-0 z-50 bg-background border-t border-border">
           <div className="max-w-2xl mx-auto p-4 pb-6">
@@ -978,7 +727,6 @@ if (view === "success" && order) {
                 <div className="w-8 h-8 rounded-full bg-background/20 flex items-center justify-center text-sm font-bold">
                   {getTotalItems()}
                 </div>
-
                 <span>Sub-total</span>
               </div>
               <span className="text-lg">{formatPrice(getTotal())}</span>

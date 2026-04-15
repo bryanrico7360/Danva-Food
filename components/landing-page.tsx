@@ -81,7 +81,13 @@ export function LandingPage() {
             <p className="text-primary-foreground/40 text-xs">
               Horario: Lunes a Domingo 11:00 AM - 10:00 PM
             </p>
-          </footer>
+            <Link
+              href="/admin"
+              className="inline-block mt-3 text-primary-foreground/30 text-xs hover:text-primary-foreground/60 transition-colors"
+            >
+            Panel Administrador
+            </Link>
+          </footer> 
         </div>
       </div>
     </div>
