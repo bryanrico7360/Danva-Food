@@ -30,8 +30,10 @@ export default function MapaDomicilio({ lat, lng, zonas, onUbicacionCambiada }: 
       mapRef.current = map
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap"
+      attribution: ""
       }).addTo(map)
+
+      map.attributionControl.remove()
 
       // Marcador arrastrable
       const icon = L.divIcon({

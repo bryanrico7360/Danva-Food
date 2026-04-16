@@ -33,8 +33,10 @@ export default function MapaZonas({ zonasExistentes, onPoligonoCreado }: Props) 
       mapRef.current = map
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "© OpenStreetMap"
+      attribution: ""
       }).addTo(map)
+
+      map.attributionControl.remove()
 
       const drawnItems = new L.FeatureGroup()
       map.addLayer(drawnItems)

@@ -103,12 +103,17 @@ export default function DomiciliosPage() {
     debounceRef.current = setTimeout(async () => {
       setBuscando(true)
       try {
+        const apiKey = process.env.NEXT_PUBLIC_GEOAPIFY_KEY
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(texto)}&limit=5&countrycodes=co`,
-          { headers: { "Accept-Language": "es" } }
+          `https://api.geoapify.com/v1/geocode/autocomplete?text=${encodeURIComponent(texto)}&filter=countrycode:co&lang=es&limit=5&apiKey=${apiKey}`
         )
-        const data: Sugerencia[] = await res.json()
-        setSugerencias(data)
+        const data = await res.json()
+        const sugerenciasFormateadas: Sugerencia[] = (data.features ?? []).map((f: any) => ({
+          display_name: f.properties.formatted,
+          lat: String(f.properties.lat),
+          lon: String(f.properties.lon)
+        }))
+        setSugerencias(sugerenciasFormateadas)
         setMostrarSugerencias(true)
       } catch {
         setSugerencias([])
